@@ -20,6 +20,12 @@ sudo apt install ./deb2arch_0.1.0_amd64.deb
 # ARM64: deb2arch_0.1.0_arm64.deb
 ```
 
+校验下载文件：
+
+```bash
+sha256sum -c SHA256SUMS
+```
+
 也可以从源码安装：
 
 ```bash
