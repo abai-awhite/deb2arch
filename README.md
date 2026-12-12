@@ -2,6 +2,30 @@
 
 把 Debian `.deb` 转换成 Arch Linux 的 `.pkg.tar.zst`，用 `pacman -U` 安装。
 
+## 安装
+
+从 [Releases](https://github.com/abai-awhite/deb2arch/releases) 下载对应架构的包。
+
+Arch Linux：
+
+```bash
+sudo pacman -U deb2arch-0.1.0-1-x86_64.pkg.tar.zst
+# ARM64: deb2arch-0.1.0-1-aarch64.pkg.tar.zst
+```
+
+Debian / Ubuntu（12+）：
+
+```bash
+sudo apt install ./deb2arch_0.1.0_amd64.deb
+# ARM64: deb2arch_0.1.0_arm64.deb
+```
+
+也可以从源码安装：
+
+```bash
+cargo install --path .
+```
+
 ## 特点
 
 - 用 `bsdtar` 之外的纯 Rust 解包：`ar` + `tar` + `xz2`/`flate2`/`zstd`/`bzip2`

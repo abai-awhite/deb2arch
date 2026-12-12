@@ -1,0 +1,99 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    name: Build ${{ matrix.arch }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-22.04
+            arch: x86_64
+            deb_arch: amd64
+          - runner: ubuntu-22.04-arm
+            arch: aarch64
+            deb_arch: arm64
+    runs-on: ${{ matrix.runner }}
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y liblzma-dev libbz2-dev libarchive-tools zstd
+
+      - name: Build
+        run: cargo build --release --locked
+
+      - name: Determine version
+        id: version
+        run: |
+          if [ "${GITHUB_REF_TYPE}" = "tag" ]; then
+            echo "version=${GITHUB_REF_NAME#v}" >> "$GITHUB_OUTPUT"
+          else
+            version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
+            echo "version=$version" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Build Arch package
+        run: |
+          chmod +x packaging/arch-package.sh
+          ./packaging/arch-package.sh target/release/deb2arch "${{ steps.version.outputs.version }}" "${{ matrix.arch }}" dist
+
+      - name: Build Debian package
+        run: |
+          chmod +x packaging/deb-package.sh
+          ./packaging/deb-package.sh target/release/deb2arch "${{ steps.version.outputs.version }}" "${{ matrix.deb_arch }}" dist
+
+      - name: Verify packages
+        run: |
+          ls -lh dist
+          for f in dist/*.pkg.tar.zst; do
+            echo "== $f =="
+            bsdtar -xOf "$f" .PKGINFO | head -12
+            bsdtar -xOf "$f" .MTREE | gzip -dc | head -4
+          done
+          for f in dist/*.deb; do
+            echo "== $f =="
+            dpkg-deb --info "$f"
+            dpkg-deb --contents "$f" | head -10
+          done
+
+      - name: Upload artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: packages-${{ matrix.arch }}
+          path: dist/*
+
+  release:
+    name: Publish release
+    needs: build
+    if: github.ref_type == 'tag'
+    runs-on: ubuntu-22.04
+
+    steps:
+      - name: Download packages
+        uses: actions/download-artifact@v4
+        with:
+          pattern: packages-*
+          merge-multiple: true
+          path: dist
+
+      - name: Create GitHub release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist/*
+          fail_on_unmatched_files: true
+          generate_release_notes: true
